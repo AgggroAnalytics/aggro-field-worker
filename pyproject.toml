@@ -1,0 +1,14 @@
+[project]
+name = "aggro-field-worker"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.14"
+dependencies = [
+    "earthengine-api>=1.7.0",
+    "minio>=7.0",
+    "pydantic>=2.12.5",
+    "pyproj>=3.7.2",
+    "shapely>=2.1.2",
+    "temporalio>=1.23.0",
+]
