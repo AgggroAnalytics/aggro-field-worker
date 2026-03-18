@@ -182,7 +182,7 @@ class FieldProcessingWorkflow:
         obs_urls = [_as_dict(e) for e in obs_urls]
         pred_urls = [_as_dict(e) for e in pred_urls]
 
-        return FieldProcessingResponseDTO(
+        response = FieldProcessingResponseDTO(
             field_id=request.field_id,
             tiles=[_as_dict(t) for t in tiles_response.tiles],
             timeseries=[_as_dict(r) for r in geo_response.timeseries],
@@ -190,3 +190,11 @@ class FieldProcessingWorkflow:
             observed_pmtiles_urls=obs_urls,
             predicted_pmtiles_urls=pred_urls,
         )
+        # Last step: persist to backend DB (activity runs on aggro-backend worker, Go repo).
+        await workflow.execute_activity(
+            "finalize_field_processing_db",
+            response.model_dump(mode="json"),
+            task_queue=request.backend_finalize_task_queue,
+            schedule_to_close_timeout=timedelta(minutes=15),
+        )
+        return response

@@ -28,8 +28,10 @@ class FieldProcessingRequestDTO(BaseModel):
     from_date: str
     to_date: str
     ml_modules: List[MlModule] = ["m0", "m1", "m2"]
-    """Optional. If set, response will include observed_pmtiles_urls and predicted_pmtiles_urls."""
-    pmtiles_base_url: str | None = None
+    pmtiles_base_url: str | None = None  # if set, response includes pmtiles URL lists
+    backend_finalize_task_queue: str = (
+        "aggro-backend"  # Temporal queue for Go finalize_field_processing_db activity
+    )
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 

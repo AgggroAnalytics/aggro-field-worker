@@ -1,7 +1,8 @@
 """
-Temporal worker: runs activities and workflows for field processing.
+Temporal worker: field-processing queue — tiles, GEE, ML, PMTiles workflows/activities.
+DB finalization runs on a separate process: aggro-backend cmd/temporal-worker (queue aggro-backend).
 Set TEMPORAL_ADDRESS and TEMPORAL_TASK_QUEUE (default field-processing).
-GEE: set GEE_CREDENTIALS_ENC to a SOPS-encrypted JSON path (and SOPS_AGE_KEY_FILE or secrets/sops/age.key).
+GEE: GEE_CREDENTIALS_ENC + SOPS_AGE_KEY_FILE or secrets/sops/age.key.
 """
 import asyncio
 import os
