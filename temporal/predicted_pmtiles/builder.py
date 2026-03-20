@@ -40,8 +40,8 @@ def _normalize_tile_id(tid: str | object) -> str:
 
 
 def _tile_geojson(tile: TileData) -> dict:
-    """Geometry for the tile (tile_geom or geometry)."""
-    return tile.tile_geom if tile.tile_geom is not None else tile.geometry
+    """Geometry for rendering should stay clipped to field boundary."""
+    return tile.geometry
 
 
 def _ml_result_to_properties(r: MlWorkerResponseDTO, date: str) -> dict:

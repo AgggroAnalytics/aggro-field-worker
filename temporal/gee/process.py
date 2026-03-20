@@ -7,7 +7,7 @@ from __future__ import annotations
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import datetime
 
 from temporal.dto.dto import (
     GeoMetricsRequestDTO,
@@ -30,24 +30,22 @@ def _parse_date(s: str) -> datetime:
 
 
 def _sample_dates(from_date: datetime, to_date: datetime) -> list[str]:
-    """Adaptive date sampling by period length."""
-    total_days = (to_date - from_date).days + 1
-    if total_days <= 30:
-        step = 1
-    elif total_days <= 90:
-        step = 5
-    elif total_days <= 365:
-        step = 7
-    else:
-        step = 10
+    """Fixed schedule: 4 dates per month (days 1, 8, 16, 24)."""
+    anchor_days = (1, 8, 16, 24)
     dates: list[str] = []
-    d = from_date
-    while d <= to_date:
-        dates.append(d.strftime("%Y-%m-%d"))
-        d += timedelta(days=step)
-    last = to_date.strftime("%Y-%m-%d")
-    if dates and dates[-1] != last:
-        dates.append(last)
+    cursor = datetime(from_date.year, from_date.month, 1)
+    while cursor <= to_date:
+        for day in anchor_days:
+            try:
+                candidate = datetime(cursor.year, cursor.month, day)
+            except ValueError:
+                continue
+            if from_date <= candidate <= to_date:
+                dates.append(candidate.strftime("%Y-%m-%d"))
+        if cursor.month == 12:
+            cursor = datetime(cursor.year + 1, 1, 1)
+        else:
+            cursor = datetime(cursor.year, cursor.month + 1, 1)
     return dates
 
 
