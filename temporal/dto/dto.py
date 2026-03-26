@@ -164,20 +164,19 @@ class MlBatchRequestDTO(BaseModel):
     tile_timeseries: List[TileTimeseriesInputDTO]
 
 
-class MlBatchResponseDTO(BaseModel):
-    """Response of batch ML activity: one result per tile for the given module."""
-
-    module: MlModule | str
-    field_id: UUID7
-    results: List[MlWorkerResponseDTO]
-
-
 class StressScoresDTO(BaseModel):
     """M1 stress sub-scores."""
 
     water_stress: int
     vegetation_activity_drop: int
     heterogeneity_growth: int
+
+
+class ForecastDTO(BaseModel):
+    horizon_days: int
+    projected_score: int
+    confidence: int
+    direction: Literal["improving", "stable", "degrading"]
 
 
 class MlWorkerResponseDTO(BaseModel):
@@ -188,24 +187,20 @@ class MlWorkerResponseDTO(BaseModel):
     tile_id: UUID7
     # m0: pasture degradation
     degradation_score: int | None = None
-    degradation_level: str | None = None
-    vegetation_cover_loss_score: int | None = None
-    bare_soil_expansion_score: int | None = None
-    heterogeneity_score: int | None = None
+    degradation_class: str | None = None
     # m1: health & stress
     health_score: int | None = None
     stress_score_total: int | None = None
     stress_scores: StressScoresDTO | None = None
     # m2: irrigation
-    is_irrigated: bool | None = None
     confidence: float | None = None
-    water_balance_status: str | None = None
-    under_irrigation_risk_score: int | None = None
-    over_irrigation_risk_score: int | None = None
-    uniformity_score: int | None = None
+    irrigation_status: str | None = None
+    irrigation_events_detected: int | None = None
+    water_balance_risk: str | None = None
     # common
     trend: str | None = None
     alert_level: str | None = None
+    forecast: ForecastDTO | None = None
     explanations: List[str] = []
     error: str | None = None
 
@@ -253,12 +248,12 @@ class PredictedPmtilesStagingItemDTO(BaseModel):
 
 
 class PredictedPmtilesBuilderInputDTO(BaseModel):
-    """Input for build_predicted_pmtiles: tiles + ml_results + dates (run after ML)."""
+    """Tiles + ML results + reference_date (as-of). One PMTiles bundle per run — not duplicated per observation date."""
 
     field_id: UUID7
     tiles: List[TileData]
     ml_results: List[MlWorkerResponseDTO]
-    dates: List[str]  # YYYY-MM-DD, same dates as observed bundles
+    reference_date: str  # YYYY-MM-DD, typically max observation date in batch (as_of; future: separate forecast horizon)
 
 
 class PredictedPmtilesBuilderOutputDTO(BaseModel):

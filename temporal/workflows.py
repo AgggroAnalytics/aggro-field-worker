@@ -1,6 +1,8 @@
 import asyncio
 from datetime import timedelta
+
 from temporalio import workflow
+from temporalio.common import RetryPolicy
 
 # Sandbox-safe DTOs (no shapely/numpy). Activities use dto.dto and receive same JSON.
 from temporal.dto.workflow_dto import (
@@ -33,6 +35,16 @@ def _as_dict_exclude_none(obj) -> dict:
     return {k: v for k, v in d.items() if v is not None}
 
 
+# Cap activity retries (default Temporal policy retries very aggressively).
+# maximum_attempts counts the first try + retries (e.g. 5 = up to 5 total attempts).
+_ACTIVITY_RETRY = RetryPolicy(
+    maximum_attempts=5,
+    initial_interval=timedelta(seconds=2),
+    backoff_coefficient=2.0,
+    maximum_interval=timedelta(minutes=2),
+)
+
+
 # Import activities (sandbox)
 with workflow.unsafe.imports_passed_through():
     from activities import (
@@ -61,6 +73,7 @@ class FieldProcessingWorkflow:
             cut_into_tiles,
             request.to_field_request(),
             schedule_to_close_timeout=activity_timeout,
+            retry_policy=_ACTIVITY_RETRY,
         )
 
         # 2. Fetch GEE metrics for all tiles over date range (activity returns dto.dto; pass dict for workflow_dto)
@@ -73,6 +86,8 @@ class FieldProcessingWorkflow:
             request_tile_gee_metrics,
             geo_request,
             schedule_to_close_timeout=long_timeout,
+            heartbeat_timeout=timedelta(seconds=75),
+            retry_policy=_ACTIVITY_RETRY,
         )
 
         # 3. Group timeseries by tile_id for ML
@@ -100,6 +115,7 @@ class FieldProcessingWorkflow:
                     tile_timeseries=tile_timeseries,
                 ),
                 schedule_to_close_timeout=activity_timeout,
+                retry_policy=_ACTIVITY_RETRY,
             )
             for module in request.ml_modules
         ]
@@ -120,6 +136,7 @@ class FieldProcessingWorkflow:
                 build_observed_pmtiles_activity,
                 observed_builder_input,
                 schedule_to_close_timeout=long_timeout,
+                retry_policy=_ACTIVITY_RETRY,
             )
             await workflow.execute_activity(
                 upload_observed_pmtiles_activity,
@@ -128,6 +145,7 @@ class FieldProcessingWorkflow:
                     staging_items=[_as_dict(s) for s in builder_out.staging_items],
                 ),
                 schedule_to_close_timeout=activity_timeout,
+                retry_policy=_ACTIVITY_RETRY,
             )
             return builder_out
 
@@ -136,20 +154,20 @@ class FieldProcessingWorkflow:
             run_observed_pmtiles_branch(),
         )
 
-        # 5. Predicted PMTiles (after ML): same dates as observed, properties = ML metrics
-        dates_for_predicted = sorted(
-            {row.date for row in geo_response.timeseries},
-        )
+        # 5. Predicted PMTiles: один слой на прогон (as-of), не дублируем по каждой дате наблюдения
+        ts_dates = sorted({row.date for row in geo_response.timeseries})
+        reference_date = ts_dates[-1] if ts_dates else request.to_date
         predicted_builder_input = PredictedPmtilesBuilderInputDTO(
             field_id=request.field_id,
             tiles=[_as_dict(t) for t in tiles_response.tiles],
             ml_results=[_as_dict(r) for r in ml_results_list],
-            dates=dates_for_predicted,
+            reference_date=reference_date,
         )
         predicted_builder_out = await workflow.execute_activity(
             build_predicted_pmtiles_activity,
             predicted_builder_input,
             schedule_to_close_timeout=long_timeout,
+            retry_policy=_ACTIVITY_RETRY,
         )
         # Defensive: activity may return null or empty staging_items in edge cases
         pred_staging = predicted_builder_out.staging_items if predicted_builder_out else []
@@ -163,6 +181,7 @@ class FieldProcessingWorkflow:
                 staging_items=[_as_dict(s) for s in pred_staging],
             ),
             schedule_to_close_timeout=activity_timeout,
+            retry_policy=_ACTIVITY_RETRY,
         )
 
         # Build pmtiles URL lists (uses PMTILES_BASE_URL env or request.pmtiles_base_url)
@@ -175,6 +194,7 @@ class FieldProcessingWorkflow:
                 base_url_override=request.pmtiles_base_url,
             ),
             schedule_to_close_timeout=activity_timeout,
+            retry_policy=_ACTIVITY_RETRY,
         )
         # Activity result may be dict after round-trip. Convert to dict so workflow_dto validates as its own PmtilesUrlEntry.
         obs_urls = urls_result.get("observed_pmtiles_urls", []) if isinstance(urls_result, dict) else urls_result.observed_pmtiles_urls
@@ -196,5 +216,6 @@ class FieldProcessingWorkflow:
             response.model_dump(mode="json"),
             task_queue=request.backend_finalize_task_queue,
             schedule_to_close_timeout=timedelta(minutes=15),
+            retry_policy=_ACTIVITY_RETRY,
         )
         return response

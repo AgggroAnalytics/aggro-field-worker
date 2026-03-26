@@ -8,8 +8,6 @@ from temporal.dto.dto import (
     FieldRequestDTO,
     GeoMetricsRequestDTO,
     GeoWorkerResponseDTO,
-    MlBatchRequestDTO,
-    MlBatchResponseDTO,
     ObservedPmtilesBuilderInputDTO,
     ObservedPmtilesBuilderOutputDTO,
     ObservedPmtilesUploaderInputDTO,
@@ -19,6 +17,7 @@ from temporal.dto.dto import (
     PredictedPmtilesUploaderInputDTO,
     TilesWorkerResponseDTO,
 )
+from temporal.dto.workflow_dto import MlBatchRequestDTO, MlBatchResponseDTO
 from temporal.gee.process import process_geo_metrics
 from temporal.ml.process import process_ml_batch
 from temporal.observed_pmtiles.builder import build_observed_pmtiles

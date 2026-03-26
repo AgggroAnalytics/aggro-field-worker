@@ -9,6 +9,7 @@ import sys
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 
+from temporalio import activity
 from temporal.dto.dto import (
     GeoMetricsRequestDTO,
     GeoWorkerResponseDTO,
@@ -89,6 +90,8 @@ def process_geo_metrics(request: GeoMetricsRequestDTO) -> GeoWorkerResponseDTO:
         file=sys.stderr,
         flush=True,
     )
+    # Keep Temporal informed this activity is alive; enables fast retry if pod dies.
+    activity.heartbeat({"stage": "starting", "dates_total": len(dates), "dates_done": 0})
 
     _ensure_ee()
     tile_fc = build_tile_fc(tile_geojsons)
@@ -140,6 +143,7 @@ def process_geo_metrics(request: GeoMetricsRequestDTO) -> GeoWorkerResponseDTO:
                     )
                     timeseries.append(row)
                 done += 1
+                activity.heartbeat({"stage": "running", "dates_total": len(dates), "dates_done": done})
                 print(
                     f"[geo-activity] progress {done}/{len(dates)} dates",
                     file=sys.stderr,

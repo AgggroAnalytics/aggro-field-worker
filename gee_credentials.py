@@ -7,6 +7,7 @@ and an age key (SOPS_AGE_KEY_FILE or at secrets/sops/age.key relative to cwd).
 If GOOGLE_APPLICATION_CREDENTIALS is already set, this does nothing.
 """
 import os
+import json
 import shutil
 import subprocess
 import sys
@@ -62,9 +63,32 @@ def ensure_gee_credentials() -> None:
             f"SOPS decryption failed for {enc_path}: {result.stderr or result.stdout}"
         )
 
+    # Accept both formats:
+    # 1) plain service-account JSON
+    # 2) wrapped JSON: {"data":"{...service-account-json...}"}
+    try:
+        payload = json.loads(result.stdout)
+    except json.JSONDecodeError as e:
+        raise RuntimeError(f"SOPS output is not valid JSON: {e}") from e
+
+    if isinstance(payload, dict) and isinstance(payload.get("data"), str):
+        try:
+            nested = json.loads(payload["data"])
+            if isinstance(nested, dict):
+                payload = nested
+        except json.JSONDecodeError:
+            pass
+
+    required = {"client_email", "token_uri", "private_key"}
+    if not isinstance(payload, dict) or not required.issubset(payload.keys()):
+        raise RuntimeError(
+            "Decrypted credentials are not a valid GCP service account JSON. "
+            "Expected keys: client_email, token_uri, private_key."
+        )
+
     fd, path = tempfile.mkstemp(suffix=".json", prefix="gee-credentials-")
     try:
-        os.write(fd, result.stdout.encode())
+        os.write(fd, json.dumps(payload).encode())
         os.close(fd)
         os.environ["GOOGLE_APPLICATION_CREDENTIALS"] = path
         print(f"[gee-credentials] decrypted → GOOGLE_APPLICATION_CREDENTIALS={path}", file=sys.stderr, flush=True)

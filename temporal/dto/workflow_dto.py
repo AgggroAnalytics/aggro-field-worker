@@ -98,26 +98,29 @@ class StressScoresDTO(BaseModel):
     heterogeneity_growth: int
 
 
+class ForecastDTO(BaseModel):
+    horizon_days: int
+    projected_score: int
+    confidence: int
+    direction: Literal["improving", "stable", "degrading"]
+
+
 class MlWorkerResponseDTO(BaseModel):
     module: MlModule | str
     field_id: UUID7
     tile_id: UUID7
     degradation_score: int | None = None
-    degradation_level: str | None = None
-    vegetation_cover_loss_score: int | None = None
-    bare_soil_expansion_score: int | None = None
-    heterogeneity_score: int | None = None
+    degradation_class: str | None = None
     health_score: int | None = None
     stress_score_total: int | None = None
     stress_scores: StressScoresDTO | None = None
-    is_irrigated: bool | None = None
     confidence: float | None = None
-    water_balance_status: str | None = None
-    under_irrigation_risk_score: int | None = None
-    over_irrigation_risk_score: int | None = None
-    uniformity_score: int | None = None
+    irrigation_status: str | None = None
+    irrigation_events_detected: int | None = None
+    water_balance_risk: str | None = None
     trend: str | None = None
     alert_level: str | None = None
+    forecast: ForecastDTO | None = None
     explanations: List[str] = []
     error: str | None = None
 
@@ -127,10 +130,27 @@ class TileTimeseriesInputDTO(BaseModel):
     timeseries: List[TimeseriesRowDTO]
 
 
+class MlRequestDTO(BaseModel):
+    """One module, one tile, timeseries (embedded batch uses this per tile)."""
+
+    module: MlModule
+    field_id: UUID7
+    tile_id: UUID7
+    timeseries: List[TimeseriesRowDTO]
+
+
 class MlBatchRequestDTO(BaseModel):
     module: MlModule
     field_id: UUID7
     tile_timeseries: List[TileTimeseriesInputDTO]
+
+
+class MlBatchResponseDTO(BaseModel):
+    """Batch ML activity return type — must live in this module so Temporal workflow decoding sees a fully built model."""
+
+    module: MlModule | str
+    field_id: UUID7
+    results: List[MlWorkerResponseDTO]
 
 
 class ObservedPmtilesStagingItemDTO(BaseModel):
@@ -163,7 +183,7 @@ class PredictedPmtilesBuilderInputDTO(BaseModel):
     field_id: UUID7
     tiles: List[TileData]
     ml_results: List[MlWorkerResponseDTO]
-    dates: List[str]
+    reference_date: str
 
 
 class PredictedPmtilesBuilderOutputDTO(BaseModel):

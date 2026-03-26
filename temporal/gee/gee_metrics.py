@@ -16,6 +16,7 @@ logger = logging.getLogger(__name__)
 
 # Lazy init: ee is initialized in fetch_metrics_for_geometry_and_date when needed
 ee: Any = None
+_ee_initialized = False
 
 # Масштаб в метрах для reduceRegion (Sentinel-2 ~10–60 m)
 DEFAULT_SCALE = 30
@@ -26,10 +27,11 @@ DRY_DAY_THRESHOLD_MM = 0.1
 
 
 def _ensure_ee() -> Any:
-    global ee
+    global ee, _ee_initialized
     if ee is None:
         import ee as _ee
         ee = _ee
+    if not _ee_initialized:
         key_file = os.environ.get("GOOGLE_APPLICATION_CREDENTIALS")
         project = os.environ.get("GEE_PROJECT")
         if not key_file or not os.path.isfile(key_file):
@@ -42,8 +44,14 @@ def _ensure_ee() -> Any:
                 "Earth Engine requires GEE_PROJECT (e.g. your GCP project id). "
                 "Set GEE_PROJECT in the environment."
             )
-        credentials = ee.ServiceAccountCredentials(email=None, key_file=key_file)
-        ee.Initialize(credentials=credentials, project=project)
+        try:
+            credentials = ee.ServiceAccountCredentials(email=None, key_file=key_file)
+            ee.Initialize(credentials=credentials, project=project)
+            _ee_initialized = True
+        except Exception:
+            # Keep ee module imported, but force re-init on next attempt.
+            _ee_initialized = False
+            raise
     return ee
 
 

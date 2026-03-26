@@ -44,34 +44,64 @@ def _tile_geojson(tile: TileData) -> dict:
     return tile.geometry
 
 
+# Only properties useful for map fill / popup (no service fields like module, error).
+_MAP_METRIC_KEYS = frozenset(
+    {
+        "degradation_score",
+        "degradation_class",
+        "health_score",
+        "stress_score_total",
+        "confidence",
+        "irrigation_status",
+        "irrigation_events_detected",
+        "water_balance_risk",
+        "trend",
+        "alert_level",
+        "water_stress",
+        "vegetation_activity_drop",
+        "heterogeneity_growth",
+        "forecast_horizon_days",
+        "forecast_projected_score_m0",
+        "forecast_confidence_m0",
+        "forecast_direction_m0",
+        "forecast_projected_score_m1",
+        "forecast_confidence_m1",
+        "forecast_direction_m1",
+        "forecast_projected_score_m2",
+        "forecast_confidence_m2",
+        "forecast_direction_m2",
+    }
+)
+
+
 def _ml_result_to_properties(r: MlWorkerResponseDTO, date: str) -> dict:
     """Flatten one ML result to GeoJSON-friendly properties (omit None)."""
     out: dict = {
         "tile_id": str(r.tile_id),
         "date": date,
-        "module": r.module,
         "degradation_score": r.degradation_score,
-        "degradation_level": r.degradation_level,
-        "vegetation_cover_loss_score": r.vegetation_cover_loss_score,
-        "bare_soil_expansion_score": r.bare_soil_expansion_score,
-        "heterogeneity_score": r.heterogeneity_score,
+        "degradation_class": r.degradation_class,
         "health_score": r.health_score,
         "stress_score_total": r.stress_score_total,
-        "is_irrigated": r.is_irrigated,
         "confidence": r.confidence,
-        "water_balance_status": r.water_balance_status,
-        "under_irrigation_risk_score": r.under_irrigation_risk_score,
-        "over_irrigation_risk_score": r.over_irrigation_risk_score,
-        "uniformity_score": r.uniformity_score,
+        "irrigation_status": r.irrigation_status,
+        "irrigation_events_detected": r.irrigation_events_detected,
+        "water_balance_risk": r.water_balance_risk,
         "trend": r.trend,
         "alert_level": r.alert_level,
-        "error": r.error,
     }
     if r.stress_scores is not None:
         out["water_stress"] = r.stress_scores.water_stress
         out["vegetation_activity_drop"] = r.stress_scores.vegetation_activity_drop
         out["heterogeneity_growth"] = r.stress_scores.heterogeneity_growth
-    return {k: v for k, v in out.items() if v is not None}
+    if r.forecast is not None:
+        out["forecast_horizon_days"] = r.forecast.horizon_days
+        module = str(r.module)
+        out[f"forecast_projected_score_{module}"] = r.forecast.projected_score
+        out[f"forecast_confidence_{module}"] = r.forecast.confidence
+        out[f"forecast_direction_{module}"] = r.forecast.direction
+    out = {k: v for k, v in out.items() if v is not None}
+    return {k: v for k, v in out.items() if k in ("tile_id", "date") or k in _MAP_METRIC_KEYS}
 
 
 def _merge_ml_properties_by_tile(
@@ -157,12 +187,12 @@ def build_predicted_pmtiles(
         if str(t.tile_id) != k:
             tiles_by_id[str(t.tile_id).strip()] = t
     print(
-        f"[predicted-pmtiles] field_id={request.field_id} tiles={len(tiles_by_id)} ml_results={len(request.ml_results)} dates={len(request.dates)}",
+        f"[predicted-pmtiles] field_id={request.field_id} tiles={len(tiles_by_id)} ml_results={len(request.ml_results)} reference_date={request.reference_date!r}",
         file=sys.stderr,
         flush=True,
     )
-    if not request.dates:
-        print("[predicted-pmtiles] no dates", file=sys.stderr, flush=True)
+    if not request.reference_date or not str(request.reference_date).strip():
+        print("[predicted-pmtiles] no reference_date", file=sys.stderr, flush=True)
         return PredictedPmtilesBuilderOutputDTO(
             field_id=request.field_id,
             staging_items=[],
@@ -185,16 +215,16 @@ def build_predicted_pmtiles(
     staging_prefix = _get_staging_prefix(workflow_id, workflow_run_id)
     staging_items: list[PredictedPmtilesStagingItemDTO] = []
 
-    for date in sorted(request.dates):
-        tile_props = _merge_ml_properties_by_tile(request.ml_results, date)
-        fc = _build_geojson_for_date(tiles_by_id, tile_props)
-        if not fc["features"]:
-            print(
-                f"[predicted-pmtiles] skip date {date}: no features (tile_props={len(tile_props)}, tiles={len(tiles_by_id)})",
-                file=sys.stderr,
-                flush=True,
-            )
-            continue
+    date = str(request.reference_date).strip()
+    tile_props = _merge_ml_properties_by_tile(request.ml_results, date)
+    fc = _build_geojson_for_date(tiles_by_id, tile_props)
+    if not fc["features"]:
+        print(
+            f"[predicted-pmtiles] skip reference_date {date}: no features (tile_props={len(tile_props)}, tiles={len(tiles_by_id)})",
+            file=sys.stderr,
+            flush=True,
+        )
+    else:
         with tempfile.NamedTemporaryFile(
             mode="w",
             suffix=".geojson",
@@ -219,7 +249,7 @@ def build_predicted_pmtiles(
             )
             staging_items.append(PredictedPmtilesStagingItemDTO(date=date, staging_key=staging_key))
             print(
-                f"[predicted-pmtiles] date={date} tile_props={len(tile_props)} → pmtiles",
+                f"[predicted-pmtiles] reference_date={date} tile_props={len(tile_props)} → pmtiles",
                 file=sys.stderr,
                 flush=True,
             )

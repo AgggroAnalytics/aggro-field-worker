@@ -36,6 +36,25 @@ def _tile_geojson(tile: TileData) -> dict:
     return tile.geometry
 
 
+# Map-facing metrics only (aligned with frontend map picker); no SAR / auxiliary counts.
+_OBSERVED_MAP_KEYS = frozenset(
+    {
+        "ndvi",
+        "ndmi",
+        "ndre",
+        "gndvi",
+        "msavi",
+        "nbr2",
+        "bare_soil_index",
+        "valid_pixel_ratio",
+        "precipitation_mm_7d",
+        "precipitation_mm_3d",
+        "precipitation_mm_30d",
+        "temperature_c_mean",
+    }
+)
+
+
 def _row_to_properties(row: TimeseriesRowDTO) -> dict:
     """Serializable properties for GeoJSON (omit None so frontend gets clean numbers)."""
     raw = {
@@ -49,15 +68,13 @@ def _row_to_properties(row: TimeseriesRowDTO) -> dict:
         "nbr2": row.nbr2,
         "bare_soil_index": row.bare_soil_index,
         "valid_pixel_ratio": row.valid_pixel_ratio,
-        "vv": row.vv,
-        "vh": row.vh,
         "precipitation_mm_7d": row.precipitation_mm_7d,
         "precipitation_mm_3d": row.precipitation_mm_3d,
         "precipitation_mm_30d": row.precipitation_mm_30d,
         "temperature_c_mean": row.temperature_c_mean,
-        "dry_days": row.dry_days,
     }
-    return {k: v for k, v in raw.items() if v is not None}
+    raw = {k: v for k, v in raw.items() if v is not None}
+    return {k: v for k, v in raw.items() if k in ("tile_id", "date") or k in _OBSERVED_MAP_KEYS}
 
 
 def _normalize_tile_id(tid: str | object) -> str:
