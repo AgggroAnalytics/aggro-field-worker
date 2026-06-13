@@ -1,0 +1,37 @@
+@startuml
+!theme plain
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+rectangle "Aggro Backend" as backend {
+  [REST API] as api
+  [Temporal Starter] as starter
+  [DB Finalizer Worker] as finalizer
+}
+
+node "Temporal Cluster" as temporal {
+  [Queue\nfield-processing] as queue
+}
+
+node "aggro-field-worker\n(Python)" as worker {
+  [FieldProcessingWorkflow] as wf
+  [Activities:\ncut tiles + GEE + ML + PMTiles] as acts
+}
+
+cloud "Google Earth Engine" as gee
+database "MinIO / S3" as minio
+database "PostgreSQL" as db
+
+api --> starter : HTTP request
+starter --> queue : Start workflow
+wf --> queue : Schedule activities
+queue --> acts : Dispatch activity tasks
+
+acts --> gee : Request metrics
+acts --> minio : Upload observed/predicted
+
+wf --> finalizer : finalize_field_processing_db
+finalizer --> db : Upsert result
+
+@enduml

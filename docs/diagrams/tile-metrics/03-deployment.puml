@@ -1,0 +1,46 @@
+@startuml
+!theme plain
+top to bottom direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+
+
+node "Client" as client {
+  artifact "Web / Mobile UI" as ui
+}
+
+node "Kubernetes" as k8s {
+  node "Backend Pod" as backend_pod {
+    component "Backend API" as api
+    component "Temporal Starter" as starter
+    component "Backend Worker\n(finalize DB)" as backend_worker
+  }
+
+  node "Field Worker Pod" as fw_pod {
+    component "run_worker.py" as runner
+    component "Temporal Worker" as pyworker
+    component "Tile Metrics Activities" as acts
+  }
+}
+
+node "Temporal Service" as temporal
+node "Google Earth Engine" as gee
+node "MinIO / S3" as s3
+node "PostgreSQL" as pg
+
+ui --> api : HTTPS
+api --> starter : Internal call
+starter --> temporal : Start workflow
+
+runner --> pyworker : Boot
+pyworker --> temporal : Poll queue
+pyworker --> acts : Execute activities
+
+acts --> gee : Fetch tile metrics
+acts --> s3 : Upload PMTiles
+
+pyworker --> temporal : finalize_field_processing_db
+temporal --> backend_worker : Dispatch finalizer task
+backend_worker --> pg : Persist output
+
+@enduml

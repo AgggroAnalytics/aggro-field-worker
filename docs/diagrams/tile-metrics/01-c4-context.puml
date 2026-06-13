@@ -1,0 +1,31 @@
+@startuml
+!theme plain
+left to right direction
+skinparam shadowing false
+skinparam packageStyle rectangle
+skinparam rectangle {
+  BorderColor #1f2937
+  BackgroundColor #f8fafc
+}
+skinparam actor {
+  BorderColor #1f2937
+  BackgroundColor #e0f2fe
+}
+
+actor "Агроном" as User
+rectangle "Aggro Backend\nAPI + Temporal starter" as Backend
+rectangle "Tile Metrics Module\nFieldProcessingWorkflow" as TileMetrics
+rectangle "Google Earth Engine" as GEE
+rectangle "ML Module" as ML
+database "MinIO / S3\nPMTiles" as S3
+database "Backend DB" as DB
+
+User --> Backend : Запуск расчета
+Backend --> TileMetrics : Start workflow
+TileMetrics --> GEE : GEE metrics
+TileMetrics --> ML : ML batch
+TileMetrics --> S3 : Publish PMTiles
+TileMetrics --> DB : Finalize result
+Backend --> User : Status + URLs
+
+@enduml

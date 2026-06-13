@@ -1,0 +1,53 @@
+@startuml
+!theme plain
+autonumber
+
+actor User
+participant "Backend API" as API
+participant "Workflow" as WF
+participant "Tiles\nactivity" as Tiles
+participant "GEE\nactivity" as GEEAct
+participant "GEE" as GEE
+participant "ML\nactivity" as ML
+participant "Observed\nPMTiles" as OBS
+participant "Predicted\nPMTiles" as PRED
+participant "S3" as S3
+participant "URLs\nactivity" as URLS
+participant "DB\nfinalizer" as FIN
+participant "DB" as DB
+
+User -> API : Start processing
+API -> WF : Start workflow
+
+WF -> Tiles : cut_into_tiles()
+Tiles --> WF : tiles[]
+
+WF -> GEEAct : request_tile_gee_metrics()
+GEEAct -> GEE : reduceRegions
+GEE --> GEEAct : metrics timeseries
+GEEAct --> WF : timeseries[]
+
+par ML branch
+  WF -> ML : run_ml_analytics_batch()
+  ML --> WF : ml_results[]
+else Observed branch
+  WF -> OBS : build + upload observed
+  OBS -> S3 : write observed pmtiles
+  OBS --> WF : observed staging info
+end
+
+WF -> PRED : build + upload predicted
+PRED -> S3 : write predicted pmtiles
+PRED --> WF : predicted staging info
+
+WF -> URLS : build_pmtiles_urls()
+URLS --> WF : observed/predicted URLs
+
+WF -> FIN : finalize_field_processing_db()
+FIN -> DB : upsert
+FIN --> WF : ok
+
+WF --> API : response DTO
+API --> User : status + URLs
+
+@enduml
